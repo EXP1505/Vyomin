@@ -78,6 +78,11 @@ public class EventStudyService {
     // through ForwardReturnService.resolveBaselineTradingDay() instead of a local copy.
     private volatile List<LocalDate> tradingDaysCache;
 
+    /** See ForwardReturnService.evictCaches() - same once-per-JVM-lifetime staleness applies here. */
+    public void evictCaches() {
+        tradingDaysCache = null;
+    }
+
     public EventStudyResponse runEventStudy(EventStudyRequest request) {
         String eventType = blankToNull(request.eventType());
         String actor1CountryCode = blankToNull(request.actor1CountryCode());

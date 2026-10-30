@@ -12,6 +12,14 @@ server:
 spring:
   application:
     name: core-api
+  task:
+    scheduling:
+      pool:
+        # Default is 1 - a single thread shared by every @Scheduled method in the app. A slow
+        # Stooq refresh (worst case ~9 tickers x 2 attempts x 15s read timeout) would otherwise
+        # block GdeltIngestionService's 15-minute live ingest behind it. 2 decouples them without
+        # meaningfully adding to thread-stack memory (-Xss is already 512k).
+        size: 2
   datasource:
     url: ${POSTGRES_URL:jdbc:postgresql://postgres:5432/vyomin_db}
     username: ${POSTGRES_USER:vyomin_admin}
@@ -121,3 +129,16 @@ stooq:
   base-url: ${STOOQ_BASE_URL:https://stooq.com}
   backfill:
     ticker-delay-ms: ${STOOQ_TICKER_DELAY_MS:1500}
+  refresh:
+    # 02:30 - behind ScheduledIngestionService's 02:00 run. See ScheduledPriceRefreshService.
+    cron: ${STOOQ_REFRESH_CRON:0 30 2 * * *}
+    # Rolling top-up window. Wide enough to self-heal a week of missed runs (this instance spins
+    # down when idle), still only a few hundred bytes of CSV per ticker since the upsert is
+    # idempotent and Stooq's endpoint takes an explicit date range.
+    window-days: ${STOOQ_REFRESH_WINDOW_DAYS:14}
+    # Calendar days before a ticker counts as stale on the request path. 4 clears a Fri->Mon
+    # weekend plus a holiday without calling Monday-morning data stale before the US close.
+    stale-after-days: ${STOOQ_REFRESH_STALE_AFTER_DAYS:4}
+    # Stops a dead or rate-limiting Stooq from making every Event Study request re-attempt (and
+    # pay the 2 x 15s read timeout) for the same ticker.
+    retry-cooldown-minutes: ${STOOQ_REFRESH_RETRY_COOLDOWN_MINUTES:60}

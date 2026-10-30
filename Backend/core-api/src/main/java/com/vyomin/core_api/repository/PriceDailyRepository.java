@@ -19,6 +19,11 @@ public interface PriceDailyRepository extends JpaRepository<PriceDaily, PriceDai
 
     List<PriceDaily> findByTickerAndTradeDateBetweenOrderByTradeDateAsc(String ticker, LocalDate from, LocalDate to);
 
+    // Staleness probe for the on-demand refresh path: a single indexed max() beats loading a
+    // ticker's whole series just to look at its last date. Null for a ticker with no rows at all.
+    @Query(value = "SELECT MAX(trade_date) FROM price_daily WHERE ticker = :ticker", nativeQuery = true)
+    LocalDate findMaxTradeDate(String ticker);
+
     // Native upsert instead of save() so re-running a backfill is a plain idempotent write
     // (INSERT .. ON CONFLICT DO UPDATE) rather than a select-then-insert/update per row.
     @Modifying

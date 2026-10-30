@@ -39,6 +39,20 @@ public class ForwardReturnService {
     private final Map<String, Map<LocalDate, BigDecimal>> closesByTickerCache = new ConcurrentHashMap<>();
 
     /**
+     * Drops both caches so the next request reloads closes and the trading-day calendar from
+     * price_daily. Must be called after anything writes new rows, otherwise a long-lived instance
+     * keeps serving the prices it happened to load on its first request - these caches are
+     * populated once per JVM lifetime and have no TTL of their own.
+     *
+     * Also the only thing that bounds closesByTickerCache: Event Study lets a user type any
+     * Stooq symbol, and each distinct one adds an entry that would otherwise live until restart.
+     */
+    public void evictCaches() {
+        tradingDaysCache = null;
+        closesByTickerCache.clear();
+    }
+
+    /**
      * Forward return of `ticker` over k trading days from eventDate:
      *   t0 = last trading day &lt;= eventDate (SPY's trade_date calendar)
      *   tk = the trading day k positions after t0
