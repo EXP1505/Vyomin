@@ -125,6 +125,17 @@ vyomin:
       # Blank = default to the last 6 months ending today (see GdeltHistoricalBackfillService).
       start-date: ${GDELT_BACKFILL_START_DATE:}
       end-date: ${GDELT_BACKFILL_END_DATE:}
+    # Keeps gdelt_event_history a rolling window of the last window-days: missing files are
+    # fetched and OLDER EVENTS ARE DELETED - see ScheduledEventHistoryRefreshService. Raw events
+    # take ~200MB a month, so 30 days is what fits on Supabase's free tier. The frontend's
+    # default date range (vyomin-web/src/lib/dateRange.js) should match.
+    refresh:
+      enabled: ${GDELT_HISTORY_REFRESH_ENABLED:true}
+      window-days: ${GDELT_HISTORY_WINDOW_DAYS:30}
+      max-files-per-run: ${GDELT_HISTORY_REFRESH_MAX_FILES:100}
+      # Stop adding rows above this database size, so the job can't fill a small Postgres plan
+      # (Supabase's free tier allows 500MB).
+      max-database-mb: ${GDELT_HISTORY_REFRESH_MAX_DB_MB:400}
 stooq:
   base-url: ${STOOQ_BASE_URL:https://stooq.com}
   backfill:

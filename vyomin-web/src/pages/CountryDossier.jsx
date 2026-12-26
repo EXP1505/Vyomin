@@ -4,11 +4,11 @@ import { Panel } from '../components/design/Panel';
 import { COUNTRY_CODE_TO_NAME } from '../data/countries';
 import { WindowCard } from '../components/analysis/windowSummary';
 import { API_BASE } from '../lib/api';
+import { defaultDateRange } from '../lib/dateRange';
 
 // Same defaults EventStudyAnalysis.jsx uses (WINDOWS/basket/date range) - the dossier is meant to
 // give an at-a-glance read with zero configuration, so it doesn't expose a form.
-const DEFAULT_DATE_FROM = '2026-02-01';
-const DEFAULT_DATE_TO = '2026-08-01';
+const { dateFrom: DEFAULT_DATE_FROM, dateTo: DEFAULT_DATE_TO } = defaultDateRange();
 const DEFAULT_BASKET = 'LMT,RTX,NOC,GD,BA';
 
 // Ranked horizontal-bar list for byEventType - hand-rolled to match the rest of the app's charts

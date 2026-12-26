@@ -8,6 +8,7 @@ import {
   Modal, DivergingBar, DonutRing, PValueBar, CoverageBar, WindowCard, ExplainModalContent, formatPValue,
 } from '../components/analysis/windowSummary';
 import { API_BASE } from '../lib/api';
+import { defaultDateRange, HISTORY_DAYS } from '../lib/dateRange';
 
 // No ErrorBoundary exists anywhere else in this app - without one, a render-time exception here
 // (e.g. an unexpected field shape in a sweep response) throws past React with nothing catching
@@ -648,8 +649,7 @@ export default function EventStudyAnalysis() {
     eventType: 'Fight',
     actor1CountryCode: initial?.actor1CountryCode ?? 'USA',
     actor2CountryCode: 'CHN',
-    dateFrom: '2026-02-01',
-    dateTo: '2026-08-01',
+    ...defaultDateRange(),
     basket: 'LMT,RTX,NOC,GD,BA',
   });
   const [loading, setLoading] = useState(false);
@@ -966,6 +966,7 @@ export default function EventStudyAnalysis() {
           </div>
           <div className="col-span-2 md:col-span-3 text-xs" style={{ color: 'var(--text-faint)' }}>
             First analysis of a ticker outside the usual defense/energy basket takes a few extra seconds — its price history gets fetched once and cached, not re-fetched on later runs.
+            {' '}Event history covers a rolling {HISTORY_DAYS}-day window.
           </div>
         </form>
       </Panel>

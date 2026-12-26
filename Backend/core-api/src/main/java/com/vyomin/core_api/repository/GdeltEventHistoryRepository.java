@@ -32,6 +32,16 @@ public interface GdeltEventHistoryRepository extends JpaRepository<GdeltEventHis
                 String actor1Name, String actor1CountryCode, String actor2Name, String actor2CountryCode,
                 BigDecimal severityScore, BigDecimal tone, String sourceUrl);
 
+    // Batched so a large prune can't hit Postgres's statement timeout. Callers loop until 0.
+    @Modifying
+    @Transactional
+    @Query(value = """
+            DELETE FROM gdelt_event_history
+            WHERE gdelt_event_id IN (
+                SELECT gdelt_event_id FROM gdelt_event_history WHERE event_date < :cutoff LIMIT :batchSize)
+            """, nativeQuery = true)
+    int deleteBatchBefore(@Param("cutoff") LocalDate cutoff, @Param("batchSize") int batchSize);
+
     // Multiple raw rows sharing (event_type, actor1_country_code, actor2_country_code, event_date)
     // are the same real-world event reported by multiple articles, not separate events - this
     // collapses them to one row per group. Rows missing either actor's country code are excluded

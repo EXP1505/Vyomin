@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.io.BufferedReader;
@@ -17,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -60,6 +62,8 @@ public class GdeltHistoricalBackfillService {
     private static final int MAX_ATTEMPTS = 2;
     private static final long RETRY_BACKOFF_MS = 3000;
     private static final int PROGRESS_LOG_INTERVAL_FILES = 100;
+    private static final int MAX_CONSECUTIVE_REFRESH_FAILURES = 5;
+    private static final int PRUNE_BATCH_SIZE = 20_000;
     private static final DateTimeFormatter FILE_TS_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     private final GdeltIngestionService gdeltIngestionService;
@@ -190,6 +194,75 @@ public class GdeltHistoricalBackfillService {
         summary.put("concurrency", concurrency);
         log.info("GDELT historical backfill finished: {}", summary);
         return summary;
+    }
+
+    /**
+     * Small sequential top-up of the last lookbackDays, newest files first, for
+     * ScheduledEventHistoryRefreshService.
+     * File URLs are generated (GDELT publishes one export every 15 minutes, named by UTC
+     * timestamp) rather than read from masterfilelist.txt, which is tens of MB per download.
+     * They match the master list's https form exactly, so files completed by either path are
+     * skipped by the other.
+     */
+    public Map<String, Object> refreshRecent(int lookbackDays, int maxFiles) {
+        gdeltIngestionService.ensureCameoLookupsLoaded();
+
+        // 30 minutes back: gives the newest file time to actually be published.
+        LocalDateTime newest = LocalDateTime.now(ZoneOffset.UTC).minusMinutes(30);
+        newest = newest.withMinute(newest.getMinute() / 15 * 15).withSecond(0).withNano(0);
+        LocalDateTime oldest = newest.minusDays(lookbackDays);
+
+        Set<String> alreadyCompleted = new HashSet<>(completedFileRepository.findAllFileUrls());
+        List<String> pending = new ArrayList<>();
+        for (LocalDateTime ts = newest; ts.isAfter(oldest); ts = ts.minusMinutes(15)) {
+            String url = exportFileUrl(ts);
+            if (!alreadyCompleted.contains(url)) {
+                pending.add(url);
+            }
+        }
+
+        int completed = 0;
+        int failed = 0;
+        int consecutiveFailures = 0;
+        for (String url : pending) {
+            if (completed + failed >= maxFiles || consecutiveFailures >= MAX_CONSECUTIVE_REFRESH_FAILURES) {
+                break;
+            }
+            try {
+                processFile(url);
+                completedFileRepository.markCompleted(url);
+                completed++;
+                consecutiveFailures = 0;
+            } catch (HttpClientErrorException.NotFound e) {
+                // GDELT occasionally never publishes a file. Doesn't count towards either limit,
+                // so a block of missing files can't stop the older ones from being reached.
+                log.debug("GDELT has no file at {}", url);
+            } catch (Exception e) {
+                // Not marked completed, so a later run retries it while it is still in the window.
+                log.warn("Event history refresh skipped {}: {}", url, e.getMessage());
+                failed++;
+                consecutiveFailures++;
+            }
+            sleepQuietly(fileDelayMs);
+        }
+        return Map.of("pending", pending.size(), "completed", completed, "failed", failed);
+    }
+
+    /** Deletes events, and the matching completed-file markers, from before the cutoff date. */
+    public long pruneBefore(LocalDate cutoff) {
+        long deleted = 0;
+        int batch;
+        do {
+            batch = gdeltEventHistoryRepository.deleteBatchBefore(cutoff, PRUNE_BATCH_SIZE);
+            deleted += batch;
+        } while (batch > 0);
+        completedFileRepository.deleteFilesBefore(exportFileUrl(cutoff.atStartOfDay()));
+        return deleted;
+    }
+
+    private String exportFileUrl(LocalDateTime timestamp) {
+        String baseUrl = masterFileListUrl.substring(0, masterFileListUrl.lastIndexOf('/') + 1);
+        return GdeltIngestionService.toHttps(baseUrl) + timestamp.format(FILE_TS_FORMAT) + ".export.CSV.zip";
     }
 
     private record FileOutcome(int inserted, int excluded, int malformed, int failed) {
