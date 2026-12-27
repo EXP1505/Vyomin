@@ -26,6 +26,10 @@ public interface ConflictRepository extends Neo4jRepository<Conflict, Long> {
     @Query("MATCH (c:Conflict) WITH c ORDER BY c.dateReported DESC LIMIT 40 OPTIONAL MATCH (c)-[rel:INVOLVES]->(co:Country) RETURN c, rel, co")
     List<Conflict> findTop40ByOrderByDateReportedDesc();
 
+    /** Same shape as above, for scoring companies against recent conflicts without loading the whole graph. */
+    @Query("MATCH (c:Conflict) WITH c ORDER BY c.dateReported DESC LIMIT 500 OPTIONAL MATCH (c)-[rel:INVOLVES]->(co:Country) RETURN c, rel, co")
+    List<Conflict> findRecentForCompanyMatching();
+
     /**
      * Finds conflicts that INVOLVES one of the given (lowercased) country names, traversing the
      * relationship in the database instead of pulling every Conflict node into the JVM to filter
@@ -40,7 +44,13 @@ public interface ConflictRepository extends Neo4jRepository<Conflict, Long> {
     // Ordered most-recent-first: without this, the 50-result cap in IntelligenceController just
     // took whatever order Neo4j happened to return rows in (effectively arbitrary/oldest-first),
     // so a search always surfaced old events instead of the most current ones.
-    @Query("MATCH (c:Conflict)-[rel:INVOLVES]->(co:Country) WHERE toLower(co.name) IN $lowerNames RETURN DISTINCT c, rel, co ORDER BY c.dateReported DESC")
+    // The limit is applied here, before hydration: a common country (e.g. United States) matches
+    // tens of thousands of conflicts, and loading them all just to keep 50 can exceed the
+    // container's memory limit.
+    @Query("MATCH (c:Conflict)-[:INVOLVES]->(m:Country) WHERE toLower(m.name) IN $lowerNames " +
+            "WITH DISTINCT c ORDER BY c.dateReported DESC LIMIT 50 " +
+            "MATCH (c)-[rel:INVOLVES]->(co:Country) WHERE toLower(co.name) IN $lowerNames " +
+            "RETURN c, rel, co ORDER BY c.dateReported DESC")
     List<Conflict> findByInvolvedCountryNamesIgnoreCase(@Param("lowerNames") Collection<String> lowerNames);
 
     /**

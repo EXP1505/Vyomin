@@ -424,7 +424,7 @@ public class IntelligenceSearchService {
     }
 
     /**
-     * Scores companies against every known conflict via ConflictCompanyMatcher, keeping
+     * Scores companies against the most recent conflicts via ConflictCompanyMatcher, keeping
      * only the conflicts that actually matched one of the target companies.
      */
     private Map<String, Object> matchConflictsForCompanies(List<Company> targetCompanies) {
@@ -445,7 +445,7 @@ public class IntelligenceSearchService {
         List<Conflict> matchedConflicts = new ArrayList<>();
         Map<String, Integer> matchScores = new LinkedHashMap<>();
 
-        for (Conflict conflict : conflictRepository.findAll()) {
+        for (Conflict conflict : conflictRepository.findRecentForCompanyMatching()) {
             Map<String, Object> analysis = conflictCompanyMatcher.analyzeConflict(conflict);
             List<Company> analyzedCompanies = castCompanies(analysis);
             Map<String, Integer> scores = castMatchScores(analysis);

@@ -332,6 +332,13 @@ public class EventStudyService {
             bootstrap = new BigDecimal[]{null, null, null};
             bootstrapStatus = "INVALID_SATURATED";
             bootstrapStatusReason = "Event coverage too high (>=98%) for a valid random comparison.";
+        } else if (independentWindowCount >= SATURATED_COVERAGE_THRESHOLD.doubleValue() * eligiblePool.size()) {
+            // The most recent days have no forward return yet, so they count in coverage's
+            // denominator but can't be drawn. When events cover every day that CAN be drawn, each
+            // random sample is the real sample, and rounding noise alone can produce p = 0.
+            bootstrap = new BigDecimal[]{null, null, null};
+            bootstrapStatus = "INVALID_SATURATED";
+            bootstrapStatusReason = "Events occurred on nearly every day with a computable return, so there are no other days to compare against.";
         } else {
             bootstrap = runBootstrap(meanReturn, independentWindowCount, eligiblePool);
             bootstrapStatus = "OK";

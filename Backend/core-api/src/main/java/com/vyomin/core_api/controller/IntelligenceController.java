@@ -125,7 +125,8 @@ public class IntelligenceController {
 
     @GetMapping("/conflicts")
     public ResponseEntity<?> getActiveConflicts() {
-        return ResponseEntity.ok(conflictRepository.findAll());
+        // Bounded: this endpoint is public, and loading every Conflict exceeds the memory limit.
+        return ResponseEntity.ok(conflictRepository.findTop40ByOrderByDateReportedDesc());
     }
 
     // Bounded most-recent-first read for the Home page's live globe flashpoints and signal feed -
